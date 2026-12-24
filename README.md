@@ -16,8 +16,8 @@
 </p>
 
 <a href="https://github.com/warriozdev">GitHub</a> ·
-<a href="https://www.youtube.com/@Minatodev7">YouTube</a> ·
-<a href="https://discord.gg/wKncq53GpF"><img src="assets/icons/discord-blurple.svg" width="18" alt=""> Discord</a>
+<a href="https://www.youtube.com/@WarriorzDev">YouTube</a> ·
+<a href="https://discord.com/invite/wZAJ2jBHZe"><img src="assets/icons/discord-blurple.svg" width="18" alt=""> Discord</a>
 
 </div>
 
@@ -132,5 +132,5 @@ MIT — see [LICENSE](LICENSE). Third-party libraries and the bundled DXC compil
 
 <div align="center">
   <br>
-  Made by <a href="https://github.com/warriozdev">Minato Dev7</a> · <a href="https://www.youtube.com/@Minatodev7">YouTube</a>
+  Made by <a href="https://github.com/warriozdev">Warriorz Dev7</a> · <a href="https://www.youtube.com/@WarriorzDev">YouTube</a>
 </div>
