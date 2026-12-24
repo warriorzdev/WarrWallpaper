@@ -1,0 +1,99 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      build_setup:
+        description: Build and attach the Windows installer
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt
+          rustup default stable
+          rustup target add x86_64-pc-windows-msvc
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Check workspace
+        run: cargo check --workspace --locked --target x86_64-pc-windows-msvc
+
+      - name: Test shared settings
+        run: cargo test -p warrwallpaper-shared --locked --target x86_64-pc-windows-msvc
+
+      - name: Build release executables
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v'))
+        run: cargo build --workspace --release --locked --target x86_64-pc-windows-msvc
+
+      - name: Build and check installer
+        if: (github.event_name == 'workflow_dispatch' && inputs.build_setup) || startsWith(github.ref, 'refs/tags/v')
+        run: ./installer/ci-build.ps1
+
+      - name: Attach installer and checksum
+        if: (github.event_name == 'workflow_dispatch' && inputs.build_setup) || startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: WarrWallpaper-win-x64
+          path: |
+            dist/WarrWallpaper-Setup.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  release:
+    needs: windows-x64
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: WarrWallpaper-win-x64
+          path: artifact
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: |-
+            ## WarrWallpaper ${{ github.ref_name }}
+
+            Native Rust live wallpapers for Windows 10 (1809+) and Windows 11 x64 — videos and shaders, standalone setup (no VC++ Redistributable required).
+
+            ### Install
+            Download `WarrWallpaper-Setup.exe`, run it (per-user, no admin), and choose from the 3 pre-loaded shaders or import your own videos/shaders in Studio.
+            Verify checksum: `Get-FileHash WarrWallpaper-Setup.exe` should match `SHA256SUMS.txt`.
+
+            ### What's New in ${{ github.ref_name }}
+            - **Privacy-Safe Bug Report & Setup Logging**: Added one-click **Copy bug report** in Settings (automatically redacting usernames/paths and omitting private library files) plus Inno Setup `SetupLogging=yes` diagnostics
+            - **Studio Launch & GPU Fallback Fixes**: Fixed silent launch failures and double-EventLoop crashes on PCs with DWM transparency disabled or tricky GPU drivers by pre-probing DX12/Vulkan/WARP adapters, isolating `--opaque` fallback, and showing a clear native error dialog if startup fails
+            - **Beginner-Friendly Diagnostic Logs**: Added rotating `<= 1 MiB` logs in `%APPDATA%\WarrWallpaper\logs\` (`studio.log`, `daemon.log`) with an **Open diagnostic logs** button in Settings
+            - **Security & Lower AV False-Positive Profile**: Uses pure WinHTTP + CNG SHA-256 (zero external downloader subprocesses) and `opt-level = 2` release optimization to avoid dense packed-binary heuristics
+            - **Universal Windows 10/11 & Modified OS support**: reliable desktop parenting across Windows 10 (1809+), Windows 11 24H2–26H2, and modified builds (e.g. AtlasOS/ReviOS with animations disabled)
+            - **Full-screen sizing, codecs & multi-DPI**: hardware-accelerated proxy encoding, WASAPI fallback, GPU sleep/wake recovery, and 3 pre-loaded shaders (`anime_multiverse`, `nebula_drift`, `synthwave_grid`)
+
+            Requires Windows 10 (1809+) or Windows 11 x64. Unsigned releases may trigger generic heuristic notices in some AV scanners while building reputation.
+        run: |
+          printf '%s\n' "$NOTES" > release-notes.md
+          gh release view "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" \
+              --title "WarrWallpaper ${{ github.ref_name }}" --notes-file release-notes.md
+          gh release upload "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" --clobber \
+            artifact/WarrWallpaper-Setup.exe artifact/SHA256SUMS.txt
+          gh release edit "${{ github.ref_name }}" --repo "$GITHUB_REPOSITORY" --draft=false
